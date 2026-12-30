@@ -1,0 +1,5 @@
+steps:
+  - label: check
+    command: |
+      curl -fsSL https://stoop.build/install.sh | sh
+      ~/.local/bin/stoop run -- ./check.sh
