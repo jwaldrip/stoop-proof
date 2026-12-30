@@ -1,0 +1,63 @@
+name: hosted
+# Live check of Stoop hosted passes with a build of the unreleased client.
+on:
+  workflow_dispatch:
+  push:
+    paths: ['.github/workflows/hosted.yml', 'check.sh']
+env:
+  STOOP_REF: feat/hosted-default
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: jwaldrip/stoop
+          ref: ${{ env.STOOP_REF }}
+      - run: cargo build --release --locked
+        env:
+          STOOP_MANAGED_PASSES_ORIGIN: https://stoop-passes-423865385875.us-central1.run.app
+      - run: |
+          cp target/release/stoop "$RUNNER_TEMP/stoop"
+          gh release view unreleased -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create unreleased -R "$GITHUB_REPOSITORY" --prerelease --title unreleased --notes "Unreleased client build for live checks."
+          gh release upload unreleased "$RUNNER_TEMP/stoop" -R "$GITHUB_REPOSITORY" --clobber
+        env:
+          GH_TOKEN: ${{ github.token }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: stoop
+          path: target/release/stoop
+  first:
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: stoop
+          path: ${{ runner.temp }}/bin
+      - run: chmod +x "$RUNNER_TEMP/bin/stoop" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: printf '%s\n' "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" > input.txt
+      - run: stoop run -- ./check.sh
+  second:
+    needs: first
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: stoop
+          path: ${{ runner.temp }}/bin
+      - run: chmod +x "$RUNNER_TEMP/bin/stoop" && echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+      - run: printf '%s\n' "$GITHUB_RUN_ID.$GITHUB_RUN_ATTEMPT" > input.txt
+      - run: stoop run -- ./check.sh 2>&1 | tee out.txt
+      - run: grep -q 'replaying the log' out.txt
