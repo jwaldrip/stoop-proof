@@ -1,0 +1,13 @@
+version: 2.1
+jobs:
+  check:
+    machine:
+      image: ubuntu-2404:current
+    resource_class: medium
+    steps:
+      - checkout
+      - run: curl -fsSL https://stoop.build/install.sh | sh
+      - run: stoop run -- ./check.sh
+workflows:
+  check:
+    jobs: [check]
